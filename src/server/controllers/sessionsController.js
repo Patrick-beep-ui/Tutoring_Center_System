@@ -14,6 +14,8 @@ import { sanitizeUserInput } from "../utils/sanitize.js";
 import { resolveSemesterId } from "../utils/currentSemester.js";
 import { resolveSessionStudents } from "../utils/sessionStudents.js";
 import moment from 'moment';
+import { cancelSession as cancelSessionService, deleteSession as deleteSessionService } from '../services/sessionService.js';
+import { sendServiceError } from './serviceErrorHandler.js';
 
 import os from 'os';
 
@@ -701,64 +703,7 @@ export const editSession = async (req, res) => {
 
 export const cancelSession = async (req, res) => {
     try {
-        const session_id = req.params.session_id;
-        const { message } = req.body;
-
-        const session_detail = await SessionDetail.findOne({
-            where: {
-                session_id: session_id
-            }
-        });
-
-        const session = await TutorSession.findOne({
-            where: {
-                session_id: session_id
-            }
-        })
-
-        const student = await User.findOne({
-            where: {
-                ku_id: session.student_id
-            }
-        })
-
-        if(session_detail) {
-            await session_detail.update({
-                session_status: 'canceled',
-            })
-        }
-
-        if(message && message.trim().length > 0 && student) {
-
-            const course = await Course.findOne({
-                where: {
-                    course_id: session.course_id
-                }
-            })
-
-            const tutor = await User.findOne({
-                where: {
-                    user_id: session.tutor_id
-                }
-            })
-
-            const formatedDate = moment(session.session_date).format('MMMM D, YYYY');
-            const formatedTime = moment(session_detail.session_time, 'HH:mm:ss').format('h:mm A');
-
-            try {
-                await sendSessionCancelationEmail(student.email, {
-                    tutorName: `${tutor.first_name} ${tutor.last_name}`,
-                    studentName: `${student.first_name} ${student.last_name}`,
-                    courseName: course.course_name,
-                    //date: new Date(session.session_date).toLocaleDateString('en-US', { timeZone: 'UTC' }),
-                    date: formatedDate,
-                    time: formatedTime,
-                    cancellationNote: message
-                });
-            } catch (emailErr) {
-                console.error('Cancellation email failed (non-blocking):', emailErr.message);
-            }
-        }
+        const session_detail = await cancelSessionService({ sessionId: req.params.session_id, message: req.body.message });
 
         res.status(201).json({
             message: 'Session canceled successfully',
@@ -766,53 +711,18 @@ export const cancelSession = async (req, res) => {
         })
      }
     catch(e) {
-        console.error(e);
-        res.status(500).json({ error: 'Internal Server Error '})
+        return sendServiceError(res, e, { fallbackMessage: 'Internal Server Error ' });
     }
 }
 
 export const deleteSession = async (req, res) => {
-    const session_id = req.params.session_id;
-  
-    const t = await connection.transaction(); // start transaction
-  
     try {
-      const detailsDeleted = await SessionDetail.destroy({
-        where: { session_id },
-        transaction: t
-      });
-  
-      await Comment.destroy({
-        where: { session_id },
-        transaction: t
-      });
-  
-      await SessionFeedback.destroy({
-        where: { session_id },
-        transaction: t
-      });
-  
-      // Delete the main session
-      const sessionDeleted = await TutorSession.destroy({
-        where: { session_id },
-        transaction: t
-      });
-  
-      if (!sessionDeleted) {
-        await t.rollback(); 
-        return res.status(404).json({ error: 'Session not found' });
-      }
-  
-      await t.commit(); 
-  
+      const { detailsDeleted } = await deleteSessionService({ sessionId: req.params.session_id });
       return res.status(200).json({
         message: 'Session deleted successfully',
         detailsDeleted
       });
-  
     } catch (error) {
-      await t.rollback(); // rollback transaction on error
-      console.error(error);
-      return res.status(500).json({ error: 'Internal Server Error' });
+      return sendServiceError(res, error, { fallbackMessage: 'Internal Server Error' });
     }
   };
