@@ -40,7 +40,10 @@ const AdminHome = () => {
     useEffect(() => {
         const getActivities = async () => {
             try {
-                const url = `/alerts${selectedSemesterId ? `?semester_id=${selectedSemesterId}` : ''}`;
+                const semesterQuery = selectedSemesterId ? `?semester_id=${selectedSemesterId}` : '';
+                await api.get(`/alerts/evaluate${semesterQuery}`);
+
+                const url = `/alerts${semesterQuery}`;
                 const { data } = await api.get(url);
                 setActivities(data.alerts || []);
                 setActivitiesWindow(data.window || "recent");

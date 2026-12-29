@@ -37,6 +37,13 @@ const Activity_Alerts = ({ dateRange }) => {
             try {
                 const params = new URLSearchParams();
                 if (selectedSemesterId) params.set('semester_id', selectedSemesterId);
+
+                if (params.size) {
+                    await api.get(`/alerts/evaluate?${params}`);
+                } else {
+                    await api.get('/alerts/evaluate');
+                }
+
                 if (dateRange.from) params.set('date_from', dateRange.from);
                 if (dateRange.to) params.set('date_to', dateRange.to);
                 const url = `/alerts${params.size ? `?${params}` : ''}`;

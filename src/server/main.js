@@ -10,6 +10,8 @@ import bcrypt from 'bcryptjs';
 import cors from 'cors';
 import dotenv from 'dotenv';
 
+import connection from "./connection.js";
+import { resolveSemesterId } from "./utils/currentSemester.js";
 import { generateToken } from "./utils/jwt.js";
 import { loginLimiter } from "./middlewares/rateLimiters.js";
 import { configureSessionMiddleware } from "./middlewares/sessionConfig.js";
@@ -144,26 +146,53 @@ app.post(
 
 app.post('/signup', async (req, res) => {
   try {
-    const { first_name, last_name, email, password_hash, ku_id, major, courses } = req.body;
-    const role = 'student';
-    const hashedPassword = bcrypt.hashSync(password_hash, 10);
-    const newUser = await User.create({ first_name, last_name, email, role, password_hash: hashedPassword, ku_id, major_id: major });
-    if (Array.isArray(courses)) {
-      for (const course of courses) {
-        await TutorCourse.create({
-          user_id: newUser.user_id,
-          course_id: course,
-          status: 'Received'
-        });
-      }
+    const { first_name, last_name, email, password_hash, ku_id, major, courses, semester_id } = req.body;
+
+    if (!first_name || !last_name || !email || !password_hash || !ku_id || !major) {
+      return res.status(400).json({ message: 'Missing required signup fields' });
     }
-    console.log(newUser)
-    res.send('User created successfully');
+
+    const courseIds = Array.isArray(courses)
+      ? courses.map(Number).filter((courseId) => Number.isInteger(courseId) && courseId > 0)
+      : [];
+
+    if (courseIds.length === 0) {
+      return res.status(400).json({ message: 'Please select at least one course' });
+    }
+
+    await connection.transaction(async (transaction) => {
+      const resolvedSemesterId = await resolveSemesterId(semester_id, { transaction });
+      const role = 'student';
+      const hashedPassword = bcrypt.hashSync(password_hash, 10);
+
+      const newUser = await User.create(
+        { first_name, last_name, email, role, password_hash: hashedPassword, ku_id, major_id: major },
+        { transaction }
+      );
+
+      await TutorCourse.bulkCreate(
+        courseIds.map((courseId) => ({
+          user_id: newUser.user_id,
+          course_id: courseId,
+          semester_id: resolvedSemesterId,
+          status: 'Received',
+        })),
+        { transaction }
+      );
+
+      console.log('Student created:', newUser.user_id);
+    });
+
+    return res.status(201).json({ message: 'User created successfully' });
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') {
-      return res.status(400).send('Username or email already exists');
+      return res.status(400).json({ message: 'Username or email already exists' });
     }
-    res.status(400).send(err.message);
+    if (err.message === 'No current semester is set') {
+      return res.status(400).json({ message: 'No current semester is configured' });
+    }
+    console.error('Signup failed:', err);
+    return res.status(400).json({ message: err.message || 'Unable to create user' });
   }
 });
 

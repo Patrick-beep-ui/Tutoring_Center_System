@@ -17,11 +17,18 @@ function Signup() {
 
     const handleSignUp = useCallback(async (formData) => {
         setLoading(true);
+        setError("");
         const validDomains = ["keiseruniversity.edu", "student.keiseruniversity.edu"];
         const emailDomain = formData.email.split('@')[1];
-        
+
         if (!validDomains.includes(emailDomain)) {
           setError("Please use your institutional email (e.g., @keiseruniversity.edu or @student.keiseruniversity.edu)");
+          setLoading(false);
+          return;
+        }
+
+        if (!Array.isArray(formData.courses) || formData.courses.length === 0) {
+          setError("Please select at least one course");
           setLoading(false);
           return;
         }
@@ -30,14 +37,16 @@ function Signup() {
             const response = await auth.post('/signup', formData);
             console.log(response.data);
             navigate('/login');
-
-            //alert(JSON.stringify(formData));
         } catch (error) {
-            console.error(error.response?.data || error.message);
+            const message = error.response?.data?.message
+              || (typeof error.response?.data === 'string' ? error.response.data : null)
+              || error.message;
+            setError(message);
+            console.error(message);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [navigate]);
 
     useEffect(() => {
         const getMajors = async () => {
