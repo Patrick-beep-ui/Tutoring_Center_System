@@ -1,6 +1,5 @@
 import express from "express";
 import ViteExpress from "vite-express";
-import expressSession from "express-session";
 import api from "./api.js";
 import passport from 'passport';
 import { Strategy as LocalStrategy} from 'passport-local';
@@ -13,28 +12,16 @@ import dotenv from 'dotenv';
 
 import { generateToken } from "./utils/jwt.js";
 import { loginLimiter } from "./middlewares/rateLimiters.js";
+import { configureSessionMiddleware } from "./middlewares/sessionConfig.js";
 import { getHealth } from "./controllers/healthController.js";
+
+dotenv.config();
 
 const port = process.env.PORT || 3000;
 
 const app = express();
 
-// Enable only after production proxy topology is confirmed. Prefer a known hop count over `true`.
-// app.set("trust proxy", true);
-
-app.use(expressSession({
-  resave: false,
-  saveUninitialized: false,
-  secret: 'y7Td#J9@2X!aFbZe',
-  cookie: {
-    signed: true,
-    secure: false,
-    httpOnly: true,
-    maxAge: 1000 * 60 * 60
-  }
-}));
-
-dotenv.config();
+configureSessionMiddleware(app);
 
 const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:3000';
 
