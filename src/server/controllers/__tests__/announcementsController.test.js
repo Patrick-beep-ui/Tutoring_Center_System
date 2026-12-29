@@ -13,13 +13,17 @@ const mocks = vi.hoisted(() => ({
     findSemester: vi.fn(),
     findRecipients: vi.fn(),
     sendAnnouncementEmail: vi.fn(),
+    destroy: vi.fn(),
+    transaction: vi.fn(),
 }));
 
+vi.mock('../../connection.js', () => ({ default: { transaction: mocks.transaction } }));
 vi.mock('../../models/Announcement.js', () => ({
     default: {
         findAll: mocks.findAll,
         create: mocks.create,
         findByPk: mocks.findByPk,
+        destroy: mocks.destroy,
     },
 }));
 vi.mock('../../models/Semester.js', () => ({
@@ -32,7 +36,7 @@ vi.mock('../../mail.js', () => ({ sendAnnouncementEmail: mocks.sendAnnouncementE
 
 import jwtAuth from '../../middlewares/jwtAuth.js';
 import isAdmin from '../../middlewares/admin.js';
-import { createAnnouncement, getAnnouncements } from '../announcementsController.js';
+import { createAnnouncement, getAnnouncements, updateAnnouncement, deleteAnnouncement } from '../announcementsController.js';
 
 const SECRET = process.env.SECRET_KEY;
 
@@ -49,12 +53,15 @@ function app() {
     server.use(express.json());
     server.get('/announcements', limiter, jwtAuth, getAnnouncements);
     server.post('/announcements', limiter, jwtAuth, isAdmin, createAnnouncement);
+    server.put('/announcements/:announcement_id', limiter, jwtAuth, isAdmin, updateAnnouncement);
+    server.delete('/announcements/:announcement_id', limiter, jwtAuth, isAdmin, deleteAnnouncement);
     return server;
 }
 
 describe('announcement routes', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
+        vi.resetAllMocks();
+        mocks.transaction.mockImplementation(async (callback) => callback({}));
         mocks.findAll.mockResolvedValue([]);
         mocks.findRecipients.mockResolvedValue([]);
     });
@@ -95,6 +102,38 @@ describe('announcement routes', () => {
 
         log.mockRestore();
         expect(res.status).toBe(201);
-        expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ author_id: 7 }));
+        expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ author_id: 7 }), { transaction: {} });
+    });
+
+    it('preserves validation errors for an unknown semester', async () => {
+        const res = await request(app()).post('/announcements')
+            .set('Authorization', `Bearer ${token('admin')}`)
+            .send({ title: 'Update', body: 'Details', audience: 'all', semester_id: 99 });
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({ error: 'Semester not found' });
+    });
+
+    it('returns the updated announcement', async () => {
+        const announcement = { announcement_id: 1, title: 'Updated', update: vi.fn() };
+        mocks.findByPk.mockResolvedValue(announcement);
+        const res = await request(app()).put('/announcements/1')
+            .set('Authorization', `Bearer ${token('admin')}`).send({ title: 'Updated' });
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ announcement: { announcement_id: 1, title: 'Updated' } });
+    });
+
+    it('preserves the empty 204 deletion response', async () => {
+        mocks.destroy.mockResolvedValue(1);
+        const res = await request(app()).delete('/announcements/1')
+            .set('Authorization', `Bearer ${token('admin')}`);
+        expect(res.status).toBe(204);
+        expect(res.text).toBe('');
+    });
+
+    it.each(['put', 'delete'])('preserves missing-record responses for %s', async (method) => {
+        const res = await request(app())[method]('/announcements/1')
+            .set('Authorization', `Bearer ${token('admin')}`).send({ title: 'Updated' });
+        expect(res.status).toBe(404);
+        expect(res.body).toEqual({ error: 'Announcement not found' });
     });
 });
