@@ -13,6 +13,7 @@ import dotenv from 'dotenv';
 
 import { generateToken } from "./utils/jwt.js";
 import { loginLimiter } from "./middlewares/rateLimiters.js";
+import { getHealth } from "./controllers/healthController.js";
 
 const port = process.env.PORT || 3000;
 
@@ -47,6 +48,8 @@ app.use(cors({
   credentials: true
 }));
 
+
+app.get("/api/health", getHealth);
 
 app.use('/api', api);
 
