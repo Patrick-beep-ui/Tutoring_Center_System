@@ -1,6 +1,6 @@
-import React, { useState, useCallback, useEffect, useRef  } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import Cropper from 'react-easy-crop';
-import { Button, Slider, Typography } from '@mui/material';
+import { Button, Dialog, DialogTitle, DialogContent, DialogActions, Slider, Typography } from '@mui/material';
 import api from '../../../axiosService';
 import { toast } from 'sonner';
 import texts from "../../../texts/tutorProfile.json";
@@ -14,7 +14,7 @@ const Profile = ({ userId, onImageUpload }) => {
     useEffect(() => () => {
         if (imageSrc) URL.revokeObjectURL(imageSrc);
     }, [imageSrc]);
-    const fileInputRef = useRef(null);
+
 
     const onCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
         setCroppedAreaPixels(croppedAreaPixels);
@@ -50,14 +50,14 @@ const Profile = ({ userId, onImageUpload }) => {
             croppedAreaPixels.height,
             0,
             0,
-            croppedAreaPixels.width,
-            croppedAreaPixels.height
+            canvas.width,
+            canvas.height
         );
 
         return new Promise((resolve, reject) => {
             canvas.toBlob((blob) => {
                 if (blob) resolve(blob); else reject(new Error('Crop failed'));
-            }, 'image/jpeg');
+            }, 'image/jpeg', 0.94);
         });
     };
 
@@ -89,74 +89,74 @@ const Profile = ({ userId, onImageUpload }) => {
 
     const handleCancel = () => {
         setImageSrc(null);
+        setCroppedAreaPixels(null);
         setCrop({ x: 0, y: 0 });
         setZoom(1);
     };
 
     return (
-        <div>
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onSelectFile} className="photo-input" id='image-upload' ref={fileInputRef} hidden />
-            {imageSrc && (
-                <div className="picture-input-container">
-                    <div style={{ width: '80%', height: 400 }} className="select-picture-container">
-                        <Cropper
+        <>
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onSelectFile} id="image-upload" hidden />
+            <Dialog
+                open={Boolean(imageSrc)}
+                onClose={saving ? undefined : handleCancel}
+                aria-labelledby="profile-picture-title"
+                maxWidth="xs"
+                fullWidth
+                PaperProps={{ sx: { borderRadius: 3, margin: 2, width: 'calc(100% - 32px)' } }}
+            >
+                <DialogTitle id="profile-picture-title" sx={{ color: '#1d2c60', fontWeight: 600 }}>
+                    Edit profile picture
+                </DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" sx={{ mb: 1.5 }}>
+                        Drag the photo to center it, then adjust the zoom.
+                    </Typography>
+                    <div style={{
+                        position: 'relative', overflow: 'hidden', background: '#161e34',
+                        height: 'clamp(160px, 42dvh, 340px)', borderRadius: 10,
+                    }}>
+                        {imageSrc && <Cropper
                             image={imageSrc}
                             crop={crop}
                             zoom={zoom}
                             aspect={1}
+                            cropShape="round"
+                            showGrid={false}
                             onCropChange={setCrop}
                             onZoomChange={setZoom}
                             onCropComplete={onCropComplete}
-                        />
+                            onCropAreaChange={onCropComplete}
+                        />}
                     </div>
-                    <div>
-                        <Typography>{texts.camerasLabel.typographyLabel}</Typography>
+                    <div style={{ display: 'flex', gap: 20, alignItems: 'center', marginTop: 16 }}>
+                        <Typography variant="body2">{texts.camerasLabel.typographyLabel}</Typography>
                         <Slider
                             value={zoom}
                             min={1}
                             max={3}
-                            step={0.1}
-                            aria-labelledby="Zoom"
-                            onChange={(e, zoom) => setZoom(zoom)}
-                            sx={{
-                              color: '#FFFEF6', 
-                              '& .MuiSlider-thumb': {
-                                  backgroundColor: '#FFFEF6', 
-                              },
-                              '& .MuiSlider-track': {
-                                  backgroundColor: '#FFFEF6',
-                              },
-                              '& .MuiSlider-rail': {
-                                  backgroundColor: 'grey.300', 
-                              },
-                          }}
+                            step={0.01}
+                            aria-label={texts.camerasLabel.typographyLabel}
+                            disabled={saving}
+                            onChange={(_, value) => setZoom(value)}
+                            sx={{ color: '#1d2c60' }}
                         />
+                        <Typography variant="body2" sx={{ minWidth: 42 }}>{Math.round(zoom * 100)}%</Typography>
                     </div>
-                    <Button type="button" disabled={saving || !croppedAreaPixels} onClick={handleSave} 
-                    sx={{
-                      backgroundColor: 'primary.main',
-                      color: 'white', 
-                      '&:hover': {
-                          backgroundColor: 'primary.dark', 
-                      }
-                  }}
-                    >{texts.camerasLabel.saveButton}</Button>
-                    <Button type="button" disabled={saving} onClick={handleCancel} 
-                    sx={{
-                      backgroundColor: 'red',
-                      color: 'white', 
-                      '&:hover': {
-                          backgroundColor: 'darkred', 
-                      },
-                      marginLeft: '10px'
-                  }}
-                    className="cancel-picture-btn">
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button type="button" disabled={saving} onClick={handleCancel}
+                        sx={{ textTransform: 'none', color: '#1d2c60' }}>
                         {texts.camerasLabel.cancelButton}
                     </Button>
-                </div>
-            )}
-        </div>
+                    <Button type="button" variant="contained" disabled={saving || !croppedAreaPixels}
+                        onClick={handleSave} sx={{ textTransform: 'none', backgroundColor: '#1d2c60' }}>
+                        {saving ? 'Saving…' : texts.camerasLabel.saveButton}
+                    </Button>
+                </DialogActions>
+            </Dialog>
+        </>
     );
-}
+};
 
 export default Profile;
