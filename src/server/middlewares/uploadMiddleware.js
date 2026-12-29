@@ -1,31 +1,14 @@
 import multer from 'multer';
-import fs from 'fs';
-import path from 'path';
-import { convertToWebp } from '../utils/convertToWebp.js';
 
-const storage = multer.memoryStorage(); // Keep file in memory
-const upload = multer({ storage });
+const receive = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 },
+}).single('profilePic');
 
-export const processProfileImage = async (req, res, next) => {
-  if (!req.file) return next();
-
-  try {
-    const { role, user_id } = req.params;
-
-    // Call helper to resize and convert
-    const processedBuffer = await convertToWebp(req.file.buffer);
-
-    // Save processed image
-    const savePath = path.join('public', 'profile', `${role}${user_id}.webp`);
-    fs.writeFileSync(savePath, processedBuffer);
-
-    console.log('Profile image processed and saved:', savePath);
-
-    next();
-  } catch (error) {
-    console.error('Error processing profile image:', error);
-    next(error);
-  }
-};
-
-export default upload;
+export function receiveProfileImage(req, res, next) {
+  receive(req, res, (error) => {
+    if (!error) return next();
+    if (error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ message: 'Maximum image size is 5 MB.' });
+    return res.status(400).json({ message: 'Invalid image upload.' });
+  });
+}

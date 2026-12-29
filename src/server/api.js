@@ -1,7 +1,7 @@
 import express from 'express';
 //import isAuth from './middlewares/auth.js';
 import isAdmin from './middlewares/admin.js';
-import upload, {processProfileImage} from './middlewares/uploadMiddleware.js';
+import profileImages from './routes/profileImageRoutes.js';
 import { sendEmail } from './mail.js';
 import jwtAuth from './middlewares/jwtAuth.js';
 import passport from 'passport';
@@ -95,21 +95,7 @@ api.post('/send-email', emailLimiter, async (req, res) => {
     }
   });
 
-api.post('/uploadProfilePic/:role?/:user_id?', 
-  upload.single('profilePic'), 
-  processProfileImage,
-  (req, res) => {
-    try {
-      console.log('File received:', req.file);
-      res.status(200).json({
-          message: 'Profile picture uploaded successfully'
-      });
-    }
-    catch(e) {
-      console.error(e);
-      res.status(500).json({ message: 'Failed to upload profile picture' });
-    }
-});
+api.use(profileImages);
 
 api.route('/system')
   .get(async (req, res) => {

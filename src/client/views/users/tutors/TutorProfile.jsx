@@ -1,3 +1,4 @@
+import ProfileImage, { canEditPicture } from '../../../components/shared/ProfileImage';
 import { useState, useEffect, useCallback, memo, useContext } from "react";
 import { useParams, useOutletContext } from "react-router-dom";
 import { Link } from "react-router-dom";
@@ -18,7 +19,8 @@ function TutorProfile() {
     const [schedules, setSchedules] = useState([]);
     const [error, setError] = useState("");
     const { tutor_id, role } = useParams();
-    const [profilePicUrl, setProfilePicUrl] = useState(`/profile/${role}${tutor_id}.webp?${new Date().getTime()}`);
+    const [revision, setRevision] = useState(0);
+    const canEdit = canEditPicture(contextUser, tutor_id);
     const [allCourses, setAllCourses] = useState([]);
     const [selectedCourseIds, setSelectedCourseIds] = useState([]);
     const [savingCourses, setSavingCourses] = useState(false);
@@ -54,7 +56,6 @@ function TutorProfile() {
             setCourse(coursesData);
             setSession(sessionData);
             setSchedules(schedulesData);
-            setProfilePicUrl(`/profile/tutor${tutor_id}.webp`);
             setError("");
         } catch (error) {
 
@@ -196,10 +197,6 @@ function TutorProfile() {
         }
     }, [role, fetchTutorData, fecthStudentData]);
 
-    const handleImageUpload = useCallback(() => {
-        setProfilePicUrl(`/profile/${role}${tutor_id}.webp?${new Date().getTime()}`);
-    }, [role, tutor_id]);
-
     if (error) {
         return (
             <>
@@ -266,20 +263,14 @@ function TutorProfile() {
         <>
             <Header />
             <section className="profile-container section">
-            <Profile tutorId={tutor_id} onImageUpload={handleImageUpload} role={role} />
+            {canEdit && <Profile key={tutor_id} userId={tutor_id} onImageUpload={() => setRevision(v => v + 1)} />}
                 <section className="mb-2.5 flex items-center justify-center rounded-[5px] bg-[var(--white)] px-[15px] py-2.5 shadow-[0_2px_4px_rgba(0,0,0,0.1)]">
-                    <div className="group ml-[30px] h-[250px] w-[250px] shrink-0 rounded-full">
-                        <label htmlFor="image-upload" className="relative block h-full w-full cursor-pointer">
-                        <img 
-                        src={profilePicUrl} 
-                        alt={texts.header.profilePictureAlt} 
-                        className="h-full w-full rounded-full object-cover transition-[filter] duration-100 ease-in-out group-hover:brightness-[30%]"
-                        onError={(e) => {
-                            e.target.onerror = null; 
-                            e.target.src = "/profile/profile.webp"; 
-                          }}
-                        fetchpriority="high"
-                        decoding="async" />
+                    <div className={`${canEdit ? "group" : ""} ml-[30px] h-[250px] w-[250px] shrink-0 rounded-full`}>
+                        <label htmlFor={canEdit ? "image-upload" : undefined} className={`relative block h-full w-full ${canEdit ? "cursor-pointer" : ""}`}>
+                        <ProfileImage userId={tutor_id} revision={revision}
+                            legacySrc={`/profile/${role}${tutor_id}.webp`}
+                            alt={texts.header.profilePictureAlt}
+                            className="h-full w-full rounded-full object-cover transition-[filter] duration-100 ease-in-out group-hover:brightness-[30%]" />
                         <i className="bx bx-camera absolute inset-0 z-10 flex items-center justify-center text-[3.5rem] text-[var(--white)] opacity-0 transition-opacity duration-100 ease-in-out group-hover:opacity-100"></i>
                         </label>
                     </div>
