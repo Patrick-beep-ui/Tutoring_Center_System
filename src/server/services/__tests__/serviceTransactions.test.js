@@ -163,6 +163,26 @@ describe('session editing transactions', () => {
     expectRollback();
     expect(SessionStudent.destroy).not.toHaveBeenCalled();
   });
+
+  it('builds feedback links from applicationUrl without duplicating slashes', async () => {
+    prepareSession();
+    await editSession({
+      sessionId: 8,
+      data: { ...data, session_type: 'individual', source: 'scheduled' },
+      applicationUrl: 'https://tutors.example.test/',
+    });
+    expect(sendFeedbackEmail).toHaveBeenCalledWith('student@example.test', expect.objectContaining({
+      feedbackUrl: 'https://tutors.example.test/feedback/8/KU1',
+    }));
+  });
+
+  it('keeps the local feedback URL fallback when applicationUrl is omitted', async () => {
+    prepareSession();
+    await editSession({ sessionId: 8, data: { ...data, session_type: 'individual', source: 'scheduled' } });
+    expect(sendFeedbackEmail).toHaveBeenCalledWith('student@example.test', expect.objectContaining({
+      feedbackUrl: expect.stringMatching(/^http:\/\/[^/]+:3000\/feedback\/8\/KU1$/),
+    }));
+  });
 });
 
 describe('session cancellation transactions', () => {

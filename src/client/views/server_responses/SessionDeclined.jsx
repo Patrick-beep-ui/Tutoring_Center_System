@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import axios from "axios";
 import auth from "../../authService";
 import { toast } from 'sonner';
 
@@ -19,7 +18,7 @@ export const SessionDeclined = () => {
   useEffect(() => {
     const fetchTutor = async () => {
       try {
-        const response = await auth.get(`api/tutors/${tutorId}`);
+        const response = await auth.get(`/api/tutors/${tutorId}`);
         setTutor(response.data.tutor_info);
       } catch (err) {
         console.error("Error fetching tutor data:", err);
@@ -39,7 +38,7 @@ export const SessionDeclined = () => {
 
     try {
       const response = await auth.post(
-        `http://localhost:3000/api/calendar-session/decline/justification/${sessionId}`,
+        `/api/calendar-session/decline/justification/${sessionId}`,
         { message, tutorName: tutor[0]?.tutor_name },
       );
 

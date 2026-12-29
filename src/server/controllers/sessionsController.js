@@ -97,7 +97,11 @@ export const addSession = async (req, res) => {
 
 export const editSession = async (req, res) => {
   try {
-    await sessionService.editSession({ sessionId: req.params.session_id, data: req.body });
+    await sessionService.editSession({
+      sessionId: req.params.session_id,
+      data: req.body,
+      applicationUrl: process.env.APPLICATION_URL || `${req.protocol}://${req.get('host')}`,
+    });
     return res.json({ message: 'Session updated successfully' });
   } catch (error) {
     return handleError(res, error);

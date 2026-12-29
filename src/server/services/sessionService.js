@@ -164,7 +164,7 @@ export async function addSession({ tutorId, courseId, data }) {
   });
 }
 
-export async function editSession({ sessionId, data }) {
+export async function editSession({ sessionId, data, applicationUrl }) {
   const { session_date, session_hours, feedback, session_time, topics, source, tutor_id: newTutorId, student_id: newStudentId, course_id: newCourseId } = data;
   const { session, oldTutorId, tutorChanged } = await connection.transaction(async (transaction) => {
     const session = await TutorSession.findOne({ where: { session_id: sessionId }, transaction });
@@ -185,10 +185,11 @@ export async function editSession({ sessionId, data }) {
   if (source === 'scheduled') {
     const [participants, tutor, course] = await Promise.all([SessionStudent.findAll({ where: { session_id: sessionId } }), User.findOne({ where: { user_id: session.tutor_id } }), Course.findOne({ where: { course_id: session.course_id } })]);
     const recipients = participants.length ? await Promise.all(participants.map((participant) => User.findOne({ where: { ku_id: participant.student_id } }))) : [student];
+    const feedbackBaseUrl = applicationUrl?.replace(/\/+$/, '') || `http://${getLocalIPAddress()}:3000`;
     for (const recipient of recipients) {
       if (!recipient?.email) continue;
       try {
-        await sendFeedbackEmail(recipient.email, { tutorName: tutor ? `${tutor.first_name} ${tutor.last_name}` : 'Tutor', studentName: `${recipient.first_name} ${recipient.last_name}`, courseName: course ? course.course_name : 'N/A', topics: session.topics, date: new Date(session.session_date).toLocaleDateString('en-US', { timeZone: 'UTC' }), time: session_time, duration: session_hours || session.session_totalhours, feedbackUrl: `http://${getLocalIPAddress()}:3000/feedback/${session.session_id}/${recipient.ku_id}` });
+        await sendFeedbackEmail(recipient.email, { tutorName: tutor ? `${tutor.first_name} ${tutor.last_name}` : 'Tutor', studentName: `${recipient.first_name} ${recipient.last_name}`, courseName: course ? course.course_name : 'N/A', topics: session.topics, date: new Date(session.session_date).toLocaleDateString('en-US', { timeZone: 'UTC' }), time: session_time, duration: session_hours || session.session_totalhours, feedbackUrl: `${feedbackBaseUrl}/feedback/${session.session_id}/${recipient.ku_id}` });
       } catch (error) { console.error('Feedback email failed (non-blocking):', error.message); }
     }
   }
