@@ -1,7 +1,6 @@
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
-import { homedir } from 'node:os';
 
 // Storage contract: put(key, webpBytes), get(key) -> bytes or null.
 export function createProfileStorage(env = process.env) {
@@ -12,7 +11,7 @@ export function createProfileStorage(env = process.env) {
   const secretAccessKey = env.AWS_SECRET_ACCESS_KEY || env.SECRET_ACCESS_KEY;
 
   if (!bucket && !endpoint && env.NODE_ENV !== 'production') {
-    const root = join(homedir(), '.tutoring-center', 'images');
+    const root = join(process.cwd(), 'public');
     return {
       async put(key, bytes) {
         await mkdir(dirname(join(root, key)), { recursive: true });

@@ -28,3 +28,6 @@ tutoring_center_model.mwb.bak
 # opencode
 AGENTS.md
 opencode.json
+
+# Local profile uploads (keep bundled default and legacy images)
+/public/profile/*/*.webp
