@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
+import connection from '../../connection.js';
 
 const mocks = vi.hoisted(() => ({
   detailFindByPk: vi.fn(),
@@ -29,6 +30,7 @@ import { ValidationError } from '../errors.js';
 describe('acceptSessionRequest', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    connection.transaction.mockImplementation(async (callback) => callback({}));
     process.env.SESSION_SECRET = 'calendar-service-test-secret';
   });
 
@@ -45,7 +47,7 @@ describe('acceptSessionRequest', () => {
 
     await acceptSessionRequest({ sessionId: '8', token });
 
-    expect(update).toHaveBeenCalledWith({ session_status: 'scheduled' });
+    expect(update).toHaveBeenCalledWith({ session_status: 'scheduled' }, { transaction: {} });
     expect(mocks.tokenDelete).toHaveBeenCalledWith(token);
     expect(update.mock.invocationCallOrder[0]).toBeLessThan(mocks.tokenDelete.mock.invocationCallOrder[0]);
   });

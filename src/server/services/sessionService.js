@@ -34,22 +34,25 @@ function feedbackMap(students) {
   return new Map(Array.isArray(students) ? students.filter((student) => student.student_id).map((student) => [student.student_id, student.feedback || null]) : []);
 }
 
-async function getParticipantRows(sessionId, studentIds, feedbackByStudent, defaultFeedback = null) {
+async function getParticipantRows(sessionId, studentIds, feedbackByStudent, defaultFeedback = null, transaction) {
   return Promise.all(studentIds.map(async (studentId) => {
-    const user = await User.findOne({ where: { ku_id: studentId } });
+    const user = await User.findOne({ where: { ku_id: studentId }, transaction });
     return { session_id: sessionId, student_id: studentId, user_id: user?.user_id || null, feedback: feedbackByStudent.has(studentId) ? feedbackByStudent.get(studentId) : defaultFeedback };
   }));
 }
 
 export async function cancelSession({ sessionId, message }) {
-  const [sessionDetail, session] = await Promise.all([
-    SessionDetail.findOne({ where: { session_id: sessionId } }),
-    TutorSession.findOne({ where: { session_id: sessionId } }),
-  ]);
-  if (!session) throw new NotFoundError('Session not found');
+  const { sessionDetail, session, student } = await connection.transaction(async (transaction) => {
+    const [sessionDetail, session] = await Promise.all([
+      SessionDetail.findOne({ where: { session_id: sessionId }, transaction }),
+      TutorSession.findOne({ where: { session_id: sessionId }, transaction }),
+    ]);
+    if (!session) throw new NotFoundError('Session not found');
 
-  const student = await User.findOne({ where: { ku_id: session.student_id } });
-  if (sessionDetail) await sessionDetail.update({ session_status: 'canceled' });
+    const student = await User.findOne({ where: { ku_id: session.student_id }, transaction });
+    if (sessionDetail) await sessionDetail.update({ session_status: 'canceled' }, { transaction });
+    return { sessionDetail, session, student };
+  });
 
   if (message?.trim() && student && sessionDetail) {
     const [course, tutor] = await Promise.all([
@@ -151,27 +154,32 @@ export async function getScheduledSessionsItems({ tutorId, semesterId }) {
 }
 
 export async function addSession({ tutorId, courseId, data }) {
-  const currentSemester = await Semester.findOne({ where: { is_current: true } });
-  const { sessionType, studentIds } = resolveParticipants(data);
-  const session = await TutorSession.create({ tutor_id: tutorId, student_id: studentIds[0] || null, course_id: courseId, semester_id: currentSemester?.semester_id || null, session_date: data.session_date, session_totalhours: data.session_hours, feedback: data.feedback, topics: data.session_topics });
-  await SessionDetail.create({ session_id: session.session_id, session_time: data.session_time, session_status: 'completed', session_type: sessionType, createdBy: tutorId, createdAt: new Date(), updatedAt: new Date() });
-  if (studentIds.length > 0) await SessionStudent.bulkCreate(await getParticipantRows(session.session_id, studentIds, feedbackMap(data.students), data.feedback || null), { ignoreDuplicates: true });
-  return TutorSession.findAll();
+  return connection.transaction(async (transaction) => {
+    const currentSemester = await Semester.findOne({ where: { is_current: true }, transaction });
+    const { sessionType, studentIds } = resolveParticipants(data);
+    const session = await TutorSession.create({ tutor_id: tutorId, student_id: studentIds[0] || null, course_id: courseId, semester_id: currentSemester?.semester_id || null, session_date: data.session_date, session_totalhours: data.session_hours, feedback: data.feedback, topics: data.session_topics }, { transaction });
+    await SessionDetail.create({ session_id: session.session_id, session_time: data.session_time, session_status: 'completed', session_type: sessionType, createdBy: tutorId, createdAt: new Date(), updatedAt: new Date() }, { transaction });
+    if (studentIds.length > 0) await SessionStudent.bulkCreate(await getParticipantRows(session.session_id, studentIds, feedbackMap(data.students), data.feedback || null, transaction), { ignoreDuplicates: true, transaction });
+    return TutorSession.findAll({ transaction });
+  });
 }
 
 export async function editSession({ sessionId, data }) {
-  const session = await TutorSession.findOne({ where: { session_id: sessionId } });
-  if (!session) throw new NotFoundError('Session not found');
   const { session_date, session_hours, feedback, session_time, topics, source, tutor_id: newTutorId, student_id: newStudentId, course_id: newCourseId } = data;
-  const oldTutorId = session.tutor_id;
-  const tutorChanged = newTutorId && Number(newTutorId) !== Number(oldTutorId);
-  const { sessionType, studentIds } = resolveParticipants(data, newStudentId);
-  await session.update({ session_date, session_totalhours: session_hours, feedback: sessionType === 'individual' ? (data.students?.[0]?.feedback ?? feedback) : null, topics, ...(newTutorId && { tutor_id: newTutorId }), ...(newStudentId && { student_id: newStudentId }), ...(newCourseId && { course_id: newCourseId }) });
-  const detail = await SessionDetail.findOne({ where: { session_id: sessionId } });
-  await detail.update({ session_status: 'completed', session_time, updatedAt: new Date(), ...(data.session_type && { session_type: data.session_type }) });
-  await SessionStudent.destroy({ where: { session_id: sessionId } });
-  if (sessionType === 'group') await SessionStudent.bulkCreate(await getParticipantRows(sessionId, studentIds, feedbackMap(data.students)), { ignoreDuplicates: false });
-  await session.update({ student_id: studentIds[0] });
+  const { session, oldTutorId, tutorChanged } = await connection.transaction(async (transaction) => {
+    const session = await TutorSession.findOne({ where: { session_id: sessionId }, transaction });
+    if (!session) throw new NotFoundError('Session not found');
+    const oldTutorId = session.tutor_id;
+    const tutorChanged = newTutorId && Number(newTutorId) !== Number(oldTutorId);
+    const { sessionType, studentIds } = resolveParticipants(data, newStudentId);
+    await session.update({ session_date, session_totalhours: session_hours, feedback: sessionType === 'individual' ? (data.students?.[0]?.feedback ?? feedback) : null, topics, ...(newTutorId && { tutor_id: newTutorId }), ...(newStudentId && { student_id: newStudentId }), ...(newCourseId && { course_id: newCourseId }) }, { transaction });
+    const detail = await SessionDetail.findOne({ where: { session_id: sessionId }, transaction });
+    await detail.update({ session_status: 'completed', session_time, updatedAt: new Date(), ...(data.session_type && { session_type: data.session_type }) }, { transaction });
+    await SessionStudent.destroy({ where: { session_id: sessionId }, transaction });
+    if (sessionType === 'group') await SessionStudent.bulkCreate(await getParticipantRows(sessionId, studentIds, feedbackMap(data.students), null, transaction), { ignoreDuplicates: false, transaction });
+    await session.update({ student_id: studentIds[0] }, { transaction });
+    return { session, oldTutorId, tutorChanged };
+  });
 
   const student = await User.findOne({ where: { ku_id: session.student_id } });
   if (source === 'scheduled') {

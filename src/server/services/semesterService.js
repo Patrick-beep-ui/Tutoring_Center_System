@@ -47,13 +47,13 @@ export async function listSemesters() {
 
 export async function createSemester({ semesterType, semesterCode, semesterYear, weeks, startDate }) {
   try {
-    return await Semester.create({
+    return await connection.transaction(async (transaction) => Semester.create({
       semester_type: semesterType,
       semester_code: semesterCode,
       semester_year: semesterYear,
       weeks,
       start_date: startDate || null,
-    });
+    }, { transaction }));
   } catch (error) {
     if (error.name === 'SequelizeUniqueConstraintError') {
       throw new ConflictError('This semester already exists');
@@ -90,18 +90,20 @@ export async function setCurrentSemester({ semesterId }) {
 }
 
 export async function deleteSemester({ semesterId }) {
-  const term = await Semester.findByPk(semesterId);
-  if (!term) throw new NotFoundError('Semester not found');
-  if (term.is_current) {
-    throw new ValidationError('Cannot delete the current semester. Set another semester as current first.');
-  }
+  await connection.transaction(async (transaction) => {
+    const term = await Semester.findByPk(semesterId, { transaction });
+    if (!term) throw new NotFoundError('Semester not found');
+    if (term.is_current) {
+      throw new ValidationError('Cannot delete the current semester. Set another semester as current first.');
+    }
 
-  const sessionCount = await TutorSession.count({ where: { semester_id: semesterId } });
-  if (sessionCount > 0) {
-    throw new ValidationError(`Cannot delete this semester: it has ${sessionCount} session(s) recorded. Historical data must be preserved.`);
-  }
+    const sessionCount = await TutorSession.count({ where: { semester_id: semesterId }, transaction });
+    if (sessionCount > 0) {
+      throw new ValidationError(`Cannot delete this semester: it has ${sessionCount} session(s) recorded. Historical data must be preserved.`);
+    }
 
-  await term.destroy();
+    await term.destroy({ transaction });
+  });
 }
 
 export async function copySemesterRoster({ targetId, sourceId, options = {} }) {

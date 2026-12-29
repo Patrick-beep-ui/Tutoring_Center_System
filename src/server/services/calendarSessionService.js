@@ -77,10 +77,9 @@ export async function getSessionsByTutor({ tutorId, semesterId }) {
 export async function createSessionRequest({ tutorId, data, applicationUrl }) {
   const parsedTutorId = parsePositiveInteger(tutorId, 'Invalid tutor ID');
   const { sessionType, studentIds } = resolveParticipants(data);
-  const currentSemester = await Semester.findOne({ where: { is_current: true } });
-  if (!currentSemester) throw new NotFoundError('No current semester is set');
-
   const session = await connection.transaction(async (transaction) => {
+    const currentSemester = await Semester.findOne({ where: { is_current: true }, transaction });
+    if (!currentSemester) throw new NotFoundError('No current semester is set');
     const createdSession = await TutorSession.create({
       tutor_id: parsedTutorId,
       student_id: studentIds[0] || data.student_id,
@@ -142,20 +141,26 @@ function verifyActionToken(sessionId, token) {
 
 export async function acceptSessionRequest({ sessionId, token }) {
   const validToken = verifyActionToken(sessionId, token);
-  const session = await SessionDetail.findByPk(sessionId);
-  if (!session) throw new NotFoundError('Session not found');
-  await session.update({ session_status: 'scheduled' });
+  await connection.transaction(async (transaction) => {
+    const session = await SessionDetail.findByPk(sessionId, { transaction });
+    if (!session) throw new NotFoundError('Session not found');
+    await session.update({ session_status: 'scheduled' }, { transaction });
+  });
   tokenStore.delete(validToken);
 }
 
 export async function declineSessionRequest({ sessionId, token }) {
   const validToken = verifyActionToken(sessionId, token);
-  const [session, detail] = await Promise.all([TutorSession.findByPk(sessionId), SessionDetail.findByPk(sessionId)]);
-  if (!session || !detail) throw new NotFoundError('Session not found');
-  const tutorId = session.tutor_id;
-  await connection.transaction(async (transaction) => {
+  const tutorId = await connection.transaction(async (transaction) => {
+    const [session, detail] = await Promise.all([
+      TutorSession.findByPk(sessionId, { transaction }),
+      SessionDetail.findByPk(sessionId, { transaction }),
+    ]);
+    if (!session || !detail) throw new NotFoundError('Session not found');
+    const tutorId = session.tutor_id;
     await session.update({ tutor_id: null }, { transaction });
     await detail.update({ session_status: 'canceled' }, { transaction });
+    return tutorId;
   });
   tokenStore.delete(validToken);
   return { tutorId };
