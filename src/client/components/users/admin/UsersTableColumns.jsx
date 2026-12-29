@@ -1,3 +1,4 @@
+import ProfileImage from '../../shared/ProfileImage';
 import React from "react";
 import { Link } from "react-router-dom";
 
@@ -62,14 +63,10 @@ function createUserTableColumns(userType) {
               to={`/profile/${userType}/${user.id}`}
               className="inline-flex shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
-              <img
-                src={`/profile/${userType}${user.id}.webp`}
+              <ProfileImage userId={user.id}
+                legacySrc={`/profile/${userType}${user.id}.webp`}
                 alt={`${userName} profile`}
                 className="size-10 rounded-full object-cover"
-                onError={(event) => {
-                  event.currentTarget.onerror = null;
-                  event.currentTarget.src = "/profile/profile.webp";
-                }}
               />
             </Link>
             <div className="min-w-0">

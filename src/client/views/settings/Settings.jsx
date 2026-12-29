@@ -1,3 +1,5 @@
+import ProfileImage, { canEditPicture } from '../../components/shared/ProfileImage';
+import Picture from '../../components/users/tutors/Picture';
 import Header from "../../components/shared/Header";
 import { useParams, useOutletContext } from "react-router-dom";
 import settingsText from "../../texts/settings.json";
@@ -7,6 +9,7 @@ import api from "../../axiosService";
 function Settings() {
     const [userRes, setUserRes] = useState({});
     const { user_id } = useParams();
+    const [revision, setRevision] = useState(0);
     const text = settingsText["profile-information-form"];
     const [error, setError] = useState("");
     const [editable, setEditable] = useState({});
@@ -78,6 +81,7 @@ function Settings() {
         <section className="section">
 
             <div className="mt-2.5 min-h-[90%] bg-white py-2.5 pl-5 pr-2.5">
+                {canEditPicture(user, user_id) && <Picture key={user_id} userId={user_id} onImageUpload={() => setRevision(v => v + 1)} />}
                 <form className="flex" onSubmit={handleSubmit}>
                     <section className="m-2.5 w-1/2 border-r border-[var(--gray)] text-left [&>.profile-form-group]:m-2.5 [&>.profile-form-group]:w-full [&_label]:mb-0 [&_label]:font-medium [&_input]:w-[90%] [&_input]:rounded-[5px] [&_input]:border [&_input]:border-[var(--gray)] [&_input]:p-2">
                         <div className="profile-form-group">
@@ -86,16 +90,16 @@ function Settings() {
                         </div>
                         <div className="profile-form-group my-5 flex items-center">
                             <div className="ml-0 flex h-[250px] w-[250px] items-center rounded-full">
-                                <img 
-                                    src={`/profile/${userRes.role}${user_id}.webp?${new Date().getTime()}`} 
+                                <ProfileImage userId={user_id} revision={revision}
+                                    legacySrc={userRes.role ? `/profile/${userRes.role}${user_id}.webp` : undefined}
                                     alt={text["profile-picture"].alt} 
                                     className="h-full w-full rounded-full object-cover"
                                 />
                             </div>
-                            <div className="ml-[30px]">
-                                <button type="button" className="mb-1 cursor-pointer rounded-[5px] border-0 bg-[var(--blue)] p-2.5 text-[var(--white)]">{text["profile-picture"]["upload-button"]}</button>
+                            {canEditPicture(user, user_id) && <div className="ml-[30px]">
+                                <button type="button" onClick={() => document.getElementById('image-upload')?.click()} className="mb-1 cursor-pointer rounded-[5px] border-0 bg-[var(--blue)] p-2.5 text-[var(--white)]">{text["profile-picture"]["upload-button"]}</button>
                                 <p className="text-[var(--gray)]">{text["profile-picture"]["upload-note"]}</p>
-                            </div>
+                            </div>}
                         </div>
                         <div className="profile-form-group">
                             <label htmlFor="first_name">{text.fields["first-name"]}</label>

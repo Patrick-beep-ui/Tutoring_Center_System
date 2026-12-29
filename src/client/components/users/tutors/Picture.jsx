@@ -1,15 +1,19 @@
-import React, { useState, useCallback, useRef  } from 'react';
+import React, { useState, useCallback, useEffect, useRef  } from 'react';
 import Cropper from 'react-easy-crop';
 import { Button, Slider, Typography } from '@mui/material';
-import auth from '../../../authService';
+import api from '../../../axiosService';
+import { toast } from 'sonner';
 import texts from "../../../texts/tutorProfile.json";
 
-const Profile = ({ tutorId, onImageUpload, role }) => {
+const Profile = ({ userId, onImageUpload }) => {
     const [imageSrc, setImageSrc] = useState(null);
     const [crop, setCrop] = useState({ x: 0, y: 0 });
     const [zoom, setZoom] = useState(1);
     const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
-    const [selectedFile, setSelectedFile] = useState(null);
+    const [saving, setSaving] = useState(false);
+    useEffect(() => () => {
+        if (imageSrc) URL.revokeObjectURL(imageSrc);
+    }, [imageSrc]);
     const fileInputRef = useRef(null);
 
     const onCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
@@ -19,8 +23,13 @@ const Profile = ({ tutorId, onImageUpload, role }) => {
     const onSelectFile = (event) => {
         if (event.target.files && event.target.files.length > 0) {
             const file = event.target.files[0];
+            event.target.value = '';
+            if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+                toast.error('Choose a JPEG, PNG or WebP file up to 5 MB.');
+                return;
+            }
+            setCroppedAreaPixels(null);
             setImageSrc(URL.createObjectURL(file));
-            setSelectedFile(file);
         }
     };
 
@@ -30,8 +39,8 @@ const Profile = ({ tutorId, onImageUpload, role }) => {
         const ctx = canvas.getContext('2d');
 
         // Use croppedAreaPixels to draw the cropped part
-        canvas.width = croppedAreaPixels.width;
-        canvas.height = croppedAreaPixels.height;
+        canvas.width = 400;
+        canvas.height = 400;
 
         ctx.drawImage(
             image,
@@ -47,7 +56,7 @@ const Profile = ({ tutorId, onImageUpload, role }) => {
 
         return new Promise((resolve, reject) => {
             canvas.toBlob((blob) => {
-                resolve(blob); // Return the cropped blob
+                if (blob) resolve(blob); else reject(new Error('Crop failed'));
             }, 'image/jpeg');
         });
     };
@@ -62,47 +71,31 @@ const Profile = ({ tutorId, onImageUpload, role }) => {
         });
 
     const handleSave = async () => {
-        const croppedImage = await getCroppedImage();
-
-        const formData = new FormData();
-        if(role === "tutor") {
-            formData.append('profilePic', croppedImage, `tutor${tutorId}.jpg`);
-        }
-        if(role === "student") {
-            formData.append('profilePic', croppedImage, `student${tutorId}.jpg`);
-        }
-
+        if (saving || !croppedAreaPixels) return;
+        setSaving(true);
         try {
-            const response = await auth.post(`/api/uploadProfilePic/${role}/${tutorId}`, formData, {
-                headers: {
-                    'Content-Type': 'multipart/form-data'
-                }
-            });
-            console.log('Profile picture uploaded successfully:', response.data);
-
-            // Reset the imageSrc to close the cropping interface
-            setImageSrc(null);
-            setSelectedFile(null);
-            fileInputRef.current.value = '';
-
-            // Call the onImageUpload callback to update the parent component
+            const formData = new FormData();
+            formData.append('profilePic', await getCroppedImage(), 'profile.jpg');
+            await api.post(`/profile-images/${userId}`, formData);
+            handleCancel();
             onImageUpload();
-
+            toast.success('Profile picture updated.');
         } catch (error) {
-            console.error('Error uploading profile picture:', error);
+            toast.error(error.response?.data?.message || 'Could not save picture. Please retry.');
+        } finally {
+            setSaving(false);
         }
     };
 
     const handleCancel = () => {
-        // Reset the imageSrc and selectedFile to cancel the cropping process
         setImageSrc(null);
-        setSelectedFile(null);
-        fileInputRef.current.value = '';
+        setCrop({ x: 0, y: 0 });
+        setZoom(1);
     };
 
     return (
         <div>
-            <input type="file" accept="image/*" onChange={onSelectFile} className="photo-input" id='image-upload' ref={fileInputRef} hidden />
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onSelectFile} className="photo-input" id='image-upload' ref={fileInputRef} hidden />
             {imageSrc && (
                 <div className="picture-input-container">
                     <div style={{ width: '80%', height: 400 }} className="select-picture-container">
@@ -139,7 +132,7 @@ const Profile = ({ tutorId, onImageUpload, role }) => {
                           }}
                         />
                     </div>
-                    <Button onClick={handleSave} 
+                    <Button type="button" disabled={saving || !croppedAreaPixels} onClick={handleSave} 
                     sx={{
                       backgroundColor: 'primary.main',
                       color: 'white', 
@@ -148,7 +141,7 @@ const Profile = ({ tutorId, onImageUpload, role }) => {
                       }
                   }}
                     >{texts.camerasLabel.saveButton}</Button>
-                    <Button onClick={handleCancel} 
+                    <Button type="button" disabled={saving} onClick={handleCancel} 
                     sx={{
                       backgroundColor: 'red',
                       color: 'white', 
