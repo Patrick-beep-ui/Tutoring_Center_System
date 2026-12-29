@@ -14,7 +14,7 @@ let server, url;
 beforeEach(async () => {
   objects.clear();
   const service = createProfileImageService({
-    findUser: async id => ({ user_id: Number(id), role: 'student' }),
+    findUser: async id => ({ user_id: Number(id), role: 'student', ku_id: '00012345' }),
     storage: () => ({
       get: key => objects.get(key),
       put: (key, body) => objects.set(key, body),
@@ -52,7 +52,7 @@ it('stores, reads and replaces a 400px WebP under the same user key', async () =
     const pixel = await image.resize(1, 1).raw().toBuffer();
     expect(pixel[background === 'red' ? 0 : 2]).toBeGreaterThan(230);
   }
-  expect([...objects.keys()]).toEqual(['profiles/2.webp']);
+  expect([...objects.keys()]).toEqual(['profile/student/00012345.webp']);
 });
 
 it('blocks reads and updates of another student by a student', async () => {
@@ -72,14 +72,35 @@ it('uses the private bucket and distinguishes missing objects from access errors
     .mockRejectedValueOnce(Object.assign(new Error(), { name: 'NoSuchKey' }))
     .mockRejectedValueOnce(new Error('AccessDenied'));
   const client = createProfileStorage({
-    BUCKET: 'test', REGION: 'auto', ENDPOINT: 'https://example.invalid',
-    ACCESS_KEY_ID: 'fake', SECRET_ACCESS_KEY: 'fake',
+    AWS_S3_BUCKET_NAME: 'test', AWS_DEFAULT_REGION: 'auto', AWS_ENDPOINT_URL: 'https://example.invalid',
+    AWS_ACCESS_KEY_ID: 'fake', AWS_SECRET_ACCESS_KEY: 'fake',
   });
-  await client.put('profiles/2.webp', Buffer.from('test'));
+  await client.put('profile/student/00012345.webp', Buffer.from('test'));
   expect(send.mock.calls[0][0].input).toMatchObject({
-    Bucket: 'test', Key: 'profiles/2.webp', ContentType: 'image/webp',
+    Bucket: 'test', Key: 'profile/student/00012345.webp', ContentType: 'image/webp',
   });
-  expect(await client.get('profiles/2.webp')).toBeNull();
-  await expect(client.get('profiles/2.webp')).rejects.toThrow('AccessDenied');
+  expect(await client.get('profile/student/00012345.webp')).toBeNull();
+  await expect(client.get('profile/student/00012345.webp')).rejects.toThrow('AccessDenied');
   expect(() => createProfileStorage({ NODE_ENV: 'production' })).toThrow();
+});
+
+it('reads tutor portraits by the stored KU ID, independently of the viewer role', async () => {
+  const get = vi.fn().mockResolvedValue(Buffer.from('photo'));
+  const service = createProfileImageService({
+    findUser: async () => ({ role: 'tutor', ku_id: '00752' }),
+    storage: () => ({ get }),
+  });
+  await service.read(actor, 99);
+  expect(get).toHaveBeenCalledWith('profile/tutor/00752.webp');
+});
+
+it('never constructs a key from a missing or malformed identity', async () => {
+  const storage = vi.fn();
+  for (const ku_id of [null, '', '../other', 'folder/name']) {
+    const service = createProfileImageService({
+      findUser: async () => ({ role: 'student', ku_id }), storage,
+    });
+    expect(await service.read(actor, 2)).toEqual({ error: 'identity' });
+  }
+  expect(storage).not.toHaveBeenCalled();
 });

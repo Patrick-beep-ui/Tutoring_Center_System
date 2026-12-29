@@ -8,7 +8,7 @@ import { createProfileImageController } from '../controllers/profileImageControl
 
 let storage;
 const controller = createProfileImageController(createProfileImageService({
-  findUser: id => User.findByPk(id, { attributes: ['user_id', 'role'] }),
+  findUser: id => User.findByPk(id, { attributes: ['user_id', 'role', 'ku_id'] }),
   storage: () => storage ??= createProfileStorage(),
 }));
 

@@ -1,4 +1,5 @@
 const errors = {
+  identity: [422, 'Account needs a valid role and KU ID.'],
   missing: [404, 'Picture or account not found.'],
   forbidden: [403, 'Access denied.'],
   invalid: [400, 'Select a valid JPEG, PNG or WebP image.'],

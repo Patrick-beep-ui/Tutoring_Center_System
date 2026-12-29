@@ -1,6 +1,6 @@
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 
 // Storage contract: put(key, webpBytes), get(key) -> bytes or null.
@@ -15,7 +15,7 @@ export function createProfileStorage(env = process.env) {
     const root = join(homedir(), '.tutoring-center', 'images');
     return {
       async put(key, bytes) {
-        await mkdir(join(root, 'profiles'), { recursive: true });
+        await mkdir(dirname(join(root, key)), { recursive: true });
         await writeFile(join(root, key), bytes);
       },
       async get(key) {

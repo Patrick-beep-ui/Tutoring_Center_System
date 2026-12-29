@@ -8,7 +8,11 @@ export function createProfileImageService({ findUser, storage }) {
     const user = await findUser(id);
     if (!user) return { error: 'missing' };
     if (!canEdit && user.role !== 'tutor') return { error: 'forbidden' };
-    return { key: `profiles/${user.user_id}.webp` };
+    // Only the database supplies the storage prefix and filename. Preserve leading zeroes.
+    const kuId = String(user.ku_id ?? '').trim();
+    if (!['student', 'tutor', 'admin', 'dev'].includes(user.role) ||
+        !/^[A-Za-z0-9_-]{1,255}$/.test(kuId)) return { error: 'identity' };
+    return { key: `profile/${user.role}/${kuId}.webp` };
   }
 
   return {
