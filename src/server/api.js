@@ -32,10 +32,12 @@ import StudentRouter from './routes/studentRoutes.js';
 import AlertRouter from './routes/alertRoutes.js';
 import AnnouncementsRouter from './routes/announcementsRoutes.js';
 import { apiLimiter, emailLimiter } from './middlewares/rateLimiters.js';
+import apiAuthentication from './middlewares/apiAuthentication.js';
 
 const api = express.Router({mergeParams: true});
 
 api.use(apiLimiter);
+api.use(apiAuthentication);
 
 api.use("/calendar-session", CalendarSessionsRouter);
 api.use("/report", ReportRouter)
