@@ -17,15 +17,14 @@ Leave them unset until the application actually uses AI.
 
 | Variable | Meaning |
 | --- | --- |
-| AI_PROVIDER | Defaults to gemini. Only registered provider for now. |
 | GEMINI_API_KEY | Server secret. Never commit it or expose it through Vite. |
 | GEMINI_MODEL | Bare text model ID available to the account, without the models/ prefix. |
 
-After environment loading, `createAIService()` constructs the configured service.
+The composition root selects Gemini directly in code. `createAIService()` injects the client into AIService.
 For tests or an alternative implementation, `createAIService({ client })` bypasses
 provider configuration. A client implements `generate(prompt, { signal })`, honors
 cancellation, and returns a promise resolving to an object with nonempty text.
-Additional providers can be registered in the composition root without editing AIService.
+To change providers, instantiate the alternative client in index.js without editing AIService.
 
 Callers can inspect AIError.code for CONFIGURATION, INVALID_PROMPT, INVALID_TIMEOUT,
 TIMEOUT, PROVIDER_ERROR or INVALID_RESPONSE. Partial generations are rejected.

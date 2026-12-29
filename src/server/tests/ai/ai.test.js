@@ -19,7 +19,7 @@ describe('AI composition', () => {
 
   it('validates configuration only when composing the provider', () => {
     expect(() => createAIService({ env: {} })).toThrow(/GEMINI_API_KEY/);
-    expect(() => createAIService({ env: { AI_PROVIDER: 'unknown' } })).toThrow(/AI_PROVIDER/);
+    expect(() => createAIService({ env: { GEMINI_API_KEY: 'test' } })).toThrow(/GEMINI_MODEL/);
     expect(() => createAIService({ client: {} })).toThrow(/generate/);
     expect(createAIService({ env: { GEMINI_API_KEY: 'test', GEMINI_MODEL: 'test' } }).client)
       .toBeInstanceOf(GeminiClient);
