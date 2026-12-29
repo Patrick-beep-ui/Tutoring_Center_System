@@ -1,16 +1,11 @@
 /**
- * @typedef {{ text: string }} AIResponse
+ * @typedef {object} AIResponse
+ * @property {string} text
+ * @property {string} [modelVersion]
+ * @property {string} [responseId]
+ * @property {Record<string, unknown>} [usageMetadata]
  *
  * @typedef {object} AIClientInterface
- * @property {(prompt: string, options: { signal: AbortSignal }) => Promise<AIResponse>} generate
- * Accepts a prepared prompt. Clients translate provider failures to AIError
- * and honor the signal during both the request and response read.
+ * @property {(prompt: string, timeout?: number) => Promise<AIResponse>} generate Timeout in seconds.
  */
-
-export class AIError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.name = 'AIError';
-    this.code = code;
-  }
-}
+export {};

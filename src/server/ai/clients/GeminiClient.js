@@ -1,51 +1,49 @@
-import { AIError } from '../AIClientInterface.js';
-
 /** @typedef {import('../AIClientInterface.js').AIClientInterface} AIClientInterface */
 /** @implements {AIClientInterface} */
 export class GeminiClient {
-  #apiKey;
-
-  constructor({ apiKey, model, fetchImpl = globalThis.fetch }) {
-    if (!apiKey?.trim() || !/^[a-zA-Z0-9._-]+$/.test(model ?? '')) {
-      throw new AIError('CONFIGURATION', 'Set GEMINI_API_KEY and GEMINI_MODEL (bare model ID)');
+  /** @param {string} prompt */
+  async generate(prompt, timeout = 30) {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const model = process.env.GEMINI_MODEL?.trim();
+    if (!apiKey || !model || !/^[a-zA-Z0-9._-]+$/.test(model)) {
+      throw new Error('Set GEMINI_API_KEY and GEMINI_MODEL (bare model ID)');
     }
-    this.#apiKey = apiKey.trim();
-    this.url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-    this.fetch = fetchImpl;
-  }
+    if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('Expected a non-empty prompt');
+    const ms = timeout * 1000;
+    if (!Number.isFinite(timeout) || ms < 1 || ms > 2147483647) {
+      throw new Error('Invalid timeout in seconds');
+    }
 
-  async generate(prompt, { signal }) {
-    let response;
-    try {
-      response = await this.fetch(this.url, {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.#apiKey },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
-        signal,
-      });
-    } catch {
-      throw new AIError('PROVIDER_ERROR', 'Could not reach the AI provider');
-    }
-    if (!response.ok) {
-      throw new AIError('PROVIDER_ERROR', `AI provider returned HTTP ${response.status}`);
-    }
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        signal: AbortSignal.timeout(Math.round(ms)),
+      }
+    ).catch(error => {
+      if (error.name === 'TimeoutError') throw error;
+      throw new Error('Could not reach Gemini');
+    });
+    if (!response.ok) throw new Error(`Gemini returned HTTP ${response.status}`);
 
-    let data;
-    try {
-      data = await response.json();
-    } catch {
-      throw new AIError('INVALID_RESPONSE', 'AI provider returned malformed JSON');
-    }
+    const data = await response.json().catch(error => {
+      if (error instanceof SyntaxError) throw new Error('Invalid JSON from Gemini');
+      throw error;
+    });
     const candidate = data?.candidates?.[0];
     const parts = candidate?.content?.parts;
     if (candidate?.finishReason !== 'STOP' || !Array.isArray(parts)) {
-      throw new AIError('INVALID_RESPONSE', 'AI generation was blocked or incomplete');
+      throw new Error('Gemini generation was blocked or incomplete');
     }
     const text = parts
       .filter(part => !part?.thought && typeof part?.text === 'string')
       .map(part => part.text)
       .join('');
-    if (!text.trim()) throw new AIError('INVALID_RESPONSE', 'Missing generated text');
-    return { text };
+    if (!text.trim()) throw new Error('Missing generated text');
+
+    const { modelVersion, responseId, usageMetadata } = data;
+    return { text, modelVersion, responseId, usageMetadata };
   }
 }
