@@ -15,11 +15,11 @@ const EmailForm = () => {
     try {
       const response = await auth.post('/api/send-email', { to, subject, text });
       if (response.status === 200) {
-        alert('Email sent successfully');
+        alert('Captured in Mailtrap Sandbox. No direct delivery.');
       }
     } catch (error) {
       console.error('Error sending email:', error);
-      alert('Failed to send email');
+      alert('Mailtrap Sandbox capture failed');
     }
   };
 
@@ -45,7 +45,7 @@ const EmailForm = () => {
         onChange={(e) => setText(e.target.value)}
         required
       />
-      <button type="submit">Send Email</button>
+      <button type="submit">Capture in Mailtrap</button>
     </form>
   );
 };

@@ -81,19 +81,18 @@ api.route('/auth')
   }
 });
 
-//Prueba branch
-
-
-api.post('/send-email', emailLimiter, async (req, res) => {
-    const { to, subject, text } = req.body;
-  
-    try {
-      sendEmail(to, subject, text);
-      res.status(200).json({ message: 'Email sent successfully' });
-    } catch (error) {
-      res.status(500).json({ message: 'Failed to send email', error: error.message });
-    }
-  });
+api.post('/send-email', emailLimiter, jwtAuth, async (req, res) => {
+  const { to, subject, text } = req.body ?? {};
+  if (![to, subject, text].every(value => typeof value === 'string' && value.trim())) {
+    return res.status(400).json({ message: 'Recipient, subject and text are required' });
+  }
+  try {
+    await sendEmail(to, subject, text);
+    res.status(200).json({ message: 'Email captured in Mailtrap Sandbox' });
+  } catch {
+    res.status(502).json({ message: 'Mailtrap Sandbox capture failed' });
+  }
+});
 
 api.use(profileImages);
 
