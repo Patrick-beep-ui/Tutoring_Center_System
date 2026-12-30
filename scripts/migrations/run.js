@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
 import fs from 'fs/promises';
@@ -46,8 +47,24 @@ async function getMigrationFiles() {
         .sort();
 }
 
+// MySQL may still be waking up. Never retry SQL or a partially applied migration.
+async function connect() {
+    const maxAttempts = 4;
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await mysql.createConnection(connectionConfig);
+        } catch (error) {
+            const transient = ['ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET', 'EAI_AGAIN'].includes(error.code);
+            if (!transient || attempt >= maxAttempts) throw error;
+
+            console.warn(`MySQL connection failed (${error.code}). Retrying in 3s (${attempt + 1}/${maxAttempts})`);
+            await delay(3000);
+        }
+    }
+}
+
 async function run() {
-    const connection = await mysql.createConnection(connectionConfig);
+    const connection = await connect();
 
     try {
         console.log('\n=== Database migrations ===\n');
